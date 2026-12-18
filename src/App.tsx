@@ -312,7 +312,7 @@ function HomePage() {
     <>
       <section className="hero" aria-labelledby="hero-heading">
         <div>
-          <h1 id="hero-heading">Upgrade your everyday setup with TechCart.</h1>
+          <h1 id="hero-heading">Upgrade your everyday setup.</h1>
           <p>Discover laptops, audio, and accessories for your desk.</p>
           <Link className="button button-light" to="/shop">Shop all products</Link>
         </div>
