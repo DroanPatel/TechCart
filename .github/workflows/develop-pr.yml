@@ -1,0 +1,45 @@
+name: Open and merge TechCart PR
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: techcart-develop-pr
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.repository == 'DroanPatel/TechCart' && github.actor == 'DroanPatel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open or reuse develop PR and request auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.TECHCART_AUTOMATION_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set TECHCART_AUTOMATION_TOKEN in Actions secrets."
+            exit 1
+          fi
+          [[ "$(gh api "repos/$GH_REPO/branches/develop" --jq .commit.sha)" == "$GITHUB_SHA" ]] || exit 0
+          [[ "$(gh api "repos/$GH_REPO/compare/main...develop" --jq .ahead_by)" != 0 ]] || exit 0
+          gh api "repos/$GH_REPO/rules/branches/main" --paginate --slurp | jq -e '
+            flatten | any(.[]; .type == "required_status_checks" and
+              any(.parameters.required_status_checks[]?; .context == "TechCart tests and build"))
+          ' || { echo "::error::Enable the required TechCart tests and build ruleset on main."; exit 1; }
+          pr=$(gh api "repos/$GH_REPO/pulls?state=open&base=main&head=DroanPatel:develop" --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            pr=$(gh api "repos/$GH_REPO/pulls" -f base=main -f head=develop \
+              -f title="Deploy TechCart ${GITHUB_SHA:0:7}" \
+              -f body="Automatically opened from develop. Requires TechCart tests and build." --jq .number)
+          fi
+          if [[ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest != null')" == false ]]; then
+            gh pr merge "$pr" --auto --merge --match-head-commit "$GITHUB_SHA"
+          fi
